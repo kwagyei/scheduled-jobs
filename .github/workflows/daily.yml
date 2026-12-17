@@ -1,0 +1,57 @@
+name: Daily jobs
+
+# Wakes a private app once a day. Its own repository does this normally; this one stands in
+# while that repository is out of free Actions minutes (public repositories have no limit).
+on:
+  schedule:
+    - cron: "37 6 * * *" # 06:37 UTC; an odd minute, because GitHub is busiest on the hour
+  workflow_dispatch:
+
+permissions: {} # it reads nothing and writes nothing on GitHub
+
+concurrency:
+  group: daily-jobs
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Ask the app to run each job
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          JOBS_TOKEN: ${{ secrets.JOBS_TOKEN }}
+          # The app's own schedule takes over again in January 2027. The button still works.
+          LAST_SCHEDULED_DAY: "2027-01-02"
+          JOBS: >-
+            reminders
+            sweep-files
+            purge-rate-limits
+            purge-accounts
+            purge-weddings
+            purge-activity
+            purge-feedback
+            check-email
+        run: |
+          today=$(date -u +%Y-%m-%d)
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [[ "$today" > "$LAST_SCHEDULED_DAY" ]]; then
+            echo "Past $LAST_SCHEDULED_DAY: the app's own schedule runs the jobs now."
+            exit 0
+          fi
+          if [ -z "$APP_URL" ] || [ -z "$JOBS_TOKEN" ]; then
+            echo "::error::The APP_URL and JOBS_TOKEN secrets are not set, so no job ran."
+            exit 1
+          fi
+          failed=0
+          for job in $JOBS; do
+            # This log is public: say only whether each job worked, never what the app answered.
+            if curl --fail --silent --output /dev/null --max-time 120 \
+              -X POST "$APP_URL/internal/jobs/$job/" \
+              -H "Authorization: Bearer $JOBS_TOKEN"; then
+              echo "$job: ok"
+            else
+              echo "::error::$job failed"
+              failed=1
+            fi
+          done
+          exit "$failed"
