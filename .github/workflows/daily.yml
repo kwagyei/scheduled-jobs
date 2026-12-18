@@ -4,7 +4,9 @@ name: Daily jobs
 # while that repository is out of free Actions minutes (public repositories have no limit).
 on:
   schedule:
-    - cron: "37 6 * * *" # 06:37 UTC; an odd minute, because GitHub is busiest on the hour
+    # 10:37 UTC, an odd minute because GitHub is busiest on the hour. The app sends
+    # reminders only between 09:00 and 21:00 UTC, so this runs after its 09:00 call.
+    - cron: "37 10 * * *"
   workflow_dispatch:
 
 permissions: {} # it reads nothing and writes nothing on GitHub
